@@ -7,6 +7,7 @@ import { all, insert, one, run, tx } from '@/lib/db';
 import { putFile } from '@/lib/files';
 import { ROLES, branchScoped, canCheck, canRequest, canSetup, session, type RoleKey, type Session } from '@/lib/session';
 import { damageYearChoices } from '@/lib/format';
+import { canReportDamage } from '@/lib/damage-rules';
 import { REAL_COLS, REAL_JOIN } from '@/lib/queries';
 import { bkkDate, checkFinish, openRepair } from '@/lib/repairs';
 
@@ -131,6 +132,9 @@ async function doDecideMovement(form: FormData) {
 async function doReportDamage(form: FormData) {
   const assetId = Number(form.get('asset_id'));
   const s = await canTouch(assetId);
+  // H-01: ตรวจสถานะที่ server ด้วย หน้าเว็บซ่อนฟอร์มอย่างเดียวไม่พอ (เช่น เปิดหน้าค้างไว้ก่อนจำหน่าย)
+  const cur = await one<{ status: string }>('SELECT status FROM assets WHERE id = ?', assetId);
+  need(canReportDamage(cur!.status), 'สถานะปัจจุบันของชิ้นนี้แจ้งชำรุดไม่ได้');
   need(!await one("SELECT 1 FROM disposal_cases WHERE asset_id = ? AND stage NOT IN ('disposed', 'cancelled')", assetId), 'ชิ้นนี้มีเรื่องชำรุด/จำหน่ายค้างอยู่แล้ว');
   need(!await openRepair(assetId), 'ชิ้นนี้กำลังซ่อมอยู่ · ถ้าซ่อมไม่ได้ ให้กด "ซ่อมไม่ได้" ในกล่องกำลังซ่อมก่อน');
   // อาการไม่บังคับ: เจ้าหน้าที่ขอให้เปิดช่องไว้ ไม่ล็อก (ประชุม 15 พ.ย. 69)
